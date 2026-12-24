@@ -2,6 +2,9 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.3-johlc.4] - 2026-12-24
+- Add a 10-second fade option. The Spotify wake-up preset now reaches 100% alarm volume in 10 seconds with shuffle enabled. Existing saved settings are unchanged until edited.
+
 ## [0.8.3-johlc.3] - 2026-12-24
 - Add a phone Spotify playlist preset for shuffle, 86% target volume and a 15-second fade.
 - Prepare track IDs before ringing and avoid repeating the last confirmed opening track when alternatives are available.

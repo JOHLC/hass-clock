@@ -129,6 +129,8 @@ data class Alarm(
     /** Per-alarm override for pre-alarm quiet notification minutes (-1 = inherit AppSettings.preAlarmMinutes). */
     val preAlarmMinutes: Int = -1,
 ) {
+    fun withSpotifyWakePreset(): Alarm = copy(volumePercent = 100, fadeInSeconds = 10, spotifyShuffle = true)
+
     fun formattedTime(): String = "%02d:%02d".format(hour, minute)
 
     fun speakerDisplayName(phoneLabel: String): String = when (speakerType) {

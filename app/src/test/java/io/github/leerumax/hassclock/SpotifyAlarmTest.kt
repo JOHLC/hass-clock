@@ -85,7 +85,16 @@ class SpotifyAlarmTest {
         assertEquals(1, alarmFadeLevel(1, 30, 500))
     }
 
-    @Test fun wakePresetUsesFourLevelsOverFifteenSeconds() {
+    @Test fun wakePresetReachesMaximumInTenSeconds() {
+        val preset = alarm.withSpotifyWakePreset()
+        assertEquals(alarm.copy(volumePercent = 100, fadeInSeconds = 10, spotifyShuffle = true), preset)
+        val target = 7 * preset.volumePercent / 100
+        assertEquals(listOf(3, 3, 4, 5, 6, 6, 7, 7),
+            listOf(0L, 2499L, 2500L, 5000L, 7500L, 9999L, 10000L, 11000L)
+                .map { alarmFadeLevel(target, preset.fadeInSeconds, it) })
+    }
+
+    @Test fun existingFifteenSecondFadeStillWorks() {
         val target = 7 * 86 / 100
         assertEquals(listOf(3, 3, 4, 5, 6, 6),
             listOf(0L, 4999L, 5000L, 10000L, 15000L, 16000L).map { alarmFadeLevel(target, 15, it) })

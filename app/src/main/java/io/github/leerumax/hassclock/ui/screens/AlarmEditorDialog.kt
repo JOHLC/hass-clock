@@ -208,6 +208,7 @@ fun AlarmEditorDialog(
                     HaSegmentedRow(
                         options = listOf(
                             SegmentOption(0, stringResource(R.string.common_off)),
+                            SegmentOption(10, "10s"),
                             SegmentOption(15, "15s"),
                             SegmentOption(30, "30s"),
                             SegmentOption(60, "60s"),
@@ -331,7 +332,7 @@ fun AlarmEditorDialog(
                             if (alarm.speakerType == SpeakerType.PHONE &&
                                 ClockMath.toSpotifyAppUri(alarm.spotifyUri).startsWith("spotify:playlist:")) {
                                 TextButton(onClick = {
-                                    alarm = alarm.copy(volumePercent = 86, fadeInSeconds = 15, spotifyShuffle = true)
+                                    alarm = alarm.withSpotifyWakePreset()
                                 }) { Text(stringResource(R.string.spotify_wake_preset)) }
                             }
                         }
