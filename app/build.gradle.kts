@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.leerumax.hassclock"
         minSdk = 26
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.8.3"
+        versionCode = 23
+        versionName = "0.8.3-johlc.1"
 
         buildConfigField("String", "DEFAULT_HA_URL", defaultField("haUrl"))
         buildConfigField("String", "DEFAULT_HA_FALLBACK_URL", defaultField("haFallbackUrl"))

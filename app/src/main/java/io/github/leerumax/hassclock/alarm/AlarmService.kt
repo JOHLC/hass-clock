@@ -51,6 +51,18 @@ class AlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var buttonListener: HaButtonListener? = null
     private var currentAlarm: Alarm? = null
+    @Volatile private var phoneWatchdog: PhonePlaybackWatchdog? = null
+    private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private fun volumeFor(stream: Int) = RingVolume(
+        read = { audio.getStreamVolume(stream) },
+        write = { audio.setStreamVolume(stream, it, 0) },
+    )
+    private val musicLevel = volumeFor(AudioManager.STREAM_MUSIC)
+    private val alarmLevel = volumeFor(AudioManager.STREAM_ALARM)
+
+    private fun restoreVolume(level: RingVolume) {
+        runCatching { level.restore() }.onFailure { Log.w(TAG, "Could not restore stream volume", it) }
+    }
     private var snoozeCount: Int = 0
     private var playingOnHaSpeaker: Boolean = false
     private var playingSpotifyDeviceId: String? = null
@@ -440,7 +452,7 @@ class AlarmService : Service() {
         runCatching {
             val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
             val targetVol = ((maxVol * alarm.volumePercent) / 100).coerceAtLeast(1)
-            am.setStreamVolume(AudioManager.STREAM_ALARM, targetVol, 0)
+            alarmLevel.set(targetVol)
         }
         val started = runCatching {
             val mp = MediaPlayer().apply {
@@ -601,14 +613,19 @@ class AlarmService : Service() {
 
     private fun launchPhoneSpotifyWithFallback(store: ClockStore, spCfg: SpotifyConfig, rawUri: String, alarm: Alarm) {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        runCatching {
-            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            val target = ((max * alarm.volumePercent) / 100).coerceAtLeast(1)
-            am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-        }
-
         val canonicalUri = ClockMath.toSpotifyAppUri(rawUri)
         val hasCanonical = canonicalUri.isNotBlank()
+        val connected = spCfg.isConnected && hasCanonical
+        val watch = PhonePlaybackWatchdog(connected)
+        phoneWatchdog = watch
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val target = (max * alarm.volumePercent / 100).coerceAtLeast(1)
+        val initial = if (connected && alarm.fadeInSeconds > 0) (target / 4).coerceAtLeast(1) else target
+        fun setLevel(level: Int) {
+            runCatching { musicLevel.set(level) }.onFailure { Log.w(TAG, "Media volume unavailable", it) }
+        }
+        setLevel(initial)
 
         fun startSpotifyAppIntent(): Boolean = runCatching {
             val intent = when {
@@ -640,74 +657,92 @@ class AlarmService : Service() {
             true
         }.getOrDefault(false)
 
-        fun tryPlayOnPhoneConnect(onFinished: (Boolean) -> Unit = {}) {
-            if (!spCfg.isConnected || !hasCanonical) {
-                onFinished(false)
-                return
-            }
+        fun active() = phoneWatchdog === watch
+
+        // Keep the deadline on the main thread even when Connect or token refresh stalls.
+        fun monitor() {
+            if (!active()) return
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            val music = am.isMusicActive && !am.isStreamMute(AudioManager.STREAM_MUSIC)
+            if (watch.needsRingtone(elapsed, music)) {
+                Log.w(TAG, "Phone playback unconfirmed or interrupted, switching to local alarm")
+                triggerLocalFallback(alarm, "Spotify fallback")
+            } else handler.postDelayed({ monitor() }, 2_000L)
+        }
+        handler.postDelayed({ monitor() }, 12_000L)
+
+        if (!connected) {
+            if (!startSpotifyAppIntent()) triggerLocalFallback(alarm, "Spotify fallback")
+            return
+        }
+
+        fun verify(device: String, retry: Boolean) {
+            if (!active()) return
             io.execute {
-                val devs = SpotifyClient.getDevices(store.current.spotifyConfig) { u -> store.updateSpotifyConfig { u } }
-                val phoneDev = SpotifyClient.findPhoneConnectDevice(devs)
-                    ?: SpotifyClient.matchConnectDevice(devs, "", Build.MODEL)
-                if (phoneDev != null && currentAlarm?.id == alarm.id) {
-                    val dev = startOnSpotifyConnect(store, store.current.spotifyConfig, phoneDev.id, phoneDev.name, canonicalUri, alarm)
-                    if (dev != null) {
-                        playingSpotifyDeviceId = dev
-                        Log.i(TAG, "Started Spotify directly on phone Connect device '${phoneDev.name}'")
-                        onFinished(true)
-                        return@execute
-                    }
+                if (!active()) return@execute
+                val matched = SpotifyClient.isPhonePlayback(store.current.spotifyConfig, device, canonicalUri) {
+                    updated -> store.updateSpotifyConfig { updated }
                 }
-                onFinished(false)
+                handler.post {
+                    if (!active()) return@post
+                    if (matched) watch.confirm()
+                    else if (retry) handler.postDelayed({ verify(device, false) }, 1_500L)
+                }
             }
         }
 
-        if (spCfg.isConnected && hasCanonical) {
-            // 1. Try playing immediately via Spotify Connect (works even when screen is locked, no app switch needed!)
-            tryPlayOnPhoneConnect { startedImmediately ->
-                if (!startedImmediately && currentAlarm?.id == alarm.id) {
-                    handler.post {
-                        if (currentAlarm?.id != alarm.id) return@post
-                        val launched = startSpotifyAppIntent()
-                        Log.i(TAG, "Woke Spotify app on phone (launched=$launched) for $canonicalUri")
-                        // Poll Spotify Connect at 2s, 4.5s, and 7.5s while Spotify registers this Smartphone
-                        for (delayMs in longArrayOf(2_000L, 4_500L, 7_500L)) {
-                            handler.postDelayed({
-                                if (currentAlarm?.id != alarm.id) return@postDelayed
-                                if (playingSpotifyDeviceId == null && !am.isMusicActive) {
-                                    tryPlayOnPhoneConnect()
-                                }
-                            }, delayMs)
-                        }
-                    }
+        fun onStarted(device: String) {
+            playingSpotifyDeviceId = device
+            // Use Android alone for phone volume. A late Connect volume write can undo restoration.
+            if (initial < target) {
+                val steps = (alarm.fadeInSeconds / 3).coerceIn(2, 20)
+                for (step in 1..steps) {
+                    handler.postDelayed({
+                        if (active()) setLevel(initial + (target - initial) * step / steps)
+                    }, alarm.fadeInSeconds * 1000L * step / steps)
                 }
             }
-        } else {
-            val launched = startSpotifyAppIntent()
-            if (!launched) {
-                triggerLocalFallback(alarm, "Spotify fallback")
-                return
-            }
+            handler.postDelayed({ verify(device, true) }, 500L)
         }
 
-        // 12-second safety watchdog: verify Spotify actually started playing audio, else trigger ringtone
-        handler.postDelayed({
-            if (currentAlarm?.id != alarm.id || player != null) return@postDelayed
-            if (am.isMusicActive) return@postDelayed
-            val spDev = playingSpotifyDeviceId
-            if (spDev != null && store.current.spotifyConfig.isConnected) {
-                io.execute {
-                    val active = SpotifyClient.isActivelyPlaying(store.current.spotifyConfig) { u ->
-                        store.updateSpotifyConfig { u }
+        fun attempt(index: Int) {
+            if (!active()) return
+            io.execute {
+                if (!active()) return@execute
+                val result = SpotifyClient.playOnPhone(
+                    cfg = store.current.spotifyConfig,
+                    model = Build.MODEL,
+                    spotifyUri = canonicalUri,
+                    shuffle = alarm.spotifyShuffle,
+                    stillRinging = ::active,
+                    onUpdated = { u -> store.updateSpotifyConfig { u } },
+                )
+                val device = result.deviceId
+                handler.post {
+                    if (!active()) {
+                        // A request in flight may have completed after snooze or fallback.
+                        if (device != null && phoneWatchdog == null) pauseDevice(store, device)
+                        return@post
                     }
-                    if (!active && !am.isMusicActive && currentAlarm?.id == alarm.id && player == null) {
-                        triggerLocalFallback(alarm, "Spotify fallback")
+                    if (device != null) {
+                        onStarted(device)
+                        return@post
                     }
+                    if (index == 0) {
+                        // Give the full-screen alarm a chance to become visible before requesting Spotify.
+                        handler.postDelayed({
+                            if (active()) {
+                                val requested = startSpotifyAppIntent()
+                                Log.i(TAG, "Spotify launch requested=$requested, awaiting playback confirmation")
+                            }
+                        }, 600L)
+                    }
+                    val delay = longArrayOf(2_000L, 2_500L, 3_000L).getOrNull(index)
+                    if (delay != null) handler.postDelayed({ attempt(index + 1) }, delay)
                 }
-            } else {
-                triggerLocalFallback(alarm, "Spotify fallback")
             }
-        }, 12_000L)
+        }
+        attempt(0)
     }
 
     /**
@@ -740,6 +775,12 @@ class AlarmService : Service() {
         handler.post {
             if (currentAlarm?.id != alarm.id) return@post
             val lctx = LocaleHelper.localizedContext(this)
+            if (phoneWatchdog != null) {
+                phoneWatchdog = null
+                restoreVolume(musicLevel)
+                playingSpotifyDeviceId?.let { pauseDevice(ClockStore.get(this), it) }
+                playingSpotifyDeviceId = null
+            }
             val phoneLabel = lctx.getString(R.string.common_phone)
             val reasonText = if (reason == "fallback") lctx.getString(R.string.alarm_fallback_tag) else reason
             updateSpeakerBanner(alarm, "$phoneLabel ($reasonText)")
@@ -760,7 +801,7 @@ class AlarmService : Service() {
         runCatching {
             val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
             val targetVol = ((maxVol * alarm.volumePercent) / 100).coerceAtLeast(1)
-            am.setStreamVolume(AudioManager.STREAM_ALARM, targetVol, 0)
+            alarmLevel.set(targetVol)
         }
 
         for (uri in candidates) {
@@ -871,8 +912,17 @@ class AlarmService : Service() {
         cleanupAndStop()
     }
 
+    private fun pauseDevice(store: ClockStore, device: String) {
+        io.execute {
+            SpotifyClient.pausePlayback(store.current.spotifyConfig, device) { u -> store.updateSpotifyConfig { u } }
+        }
+    }
+
     private fun stopPlaybackOnly() {
         handler.removeCallbacksAndMessages(null)
+        phoneWatchdog = null
+        restoreVolume(musicLevel)
+        restoreVolume(alarmLevel)
         buttonListener?.stop()
         buttonListener = null
         stopMediaPlayer()
@@ -881,9 +931,7 @@ class AlarmService : Service() {
         val spDev = playingSpotifyDeviceId
         if (spDev != null) {
             playingSpotifyDeviceId = null
-            io.execute {
-                SpotifyClient.pausePlayback(store.current.spotifyConfig, spDev) { u -> store.updateSpotifyConfig { u } }
-            }
+            pauseDevice(store, spDev)
         }
         val alarm = currentAlarm
         val spkToStop = activeHaSpeakerEntityId.ifBlank { alarm?.haSpeakerEntityId.orEmpty() }

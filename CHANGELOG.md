@@ -2,6 +2,11 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.3-johlc.1] - 2026-12-24
+- Restore media and alarm volume on snooze, dismissal, alarm replacement and normal service shutdown. Preserve manual changes detected during a fade or cleanup.
+- For Spotify on the phone, use Android volume control and check the Connect device and requested content before accepting playback. After 12 seconds, fall back to the local alarm if confirmation or local music activity is missing. Check for sustained loss of local music every two seconds thereafter.
+- Spotify uses media audio. Local ringtones use alarm audio. When signed out, intent playback has no Connect confirmation. Neither Android music activity nor Spotify state proves sound reached the speaker.
+
 ## [0.8.3] - 2026-12-16
 ### Improved
 - **Auto-enable alarm on Save (`MainActivity.kt`):** Tapping **Save** in the alarm editor now automatically enables the alarm (`enabled = true`, clears any active *Skip next*, and enables `bedtime.wakeAlarmEnabled` for the bedtime wake-up alarm), matching standard Android alarm clock UX.

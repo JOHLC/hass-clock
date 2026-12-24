@@ -204,6 +204,33 @@ object SpotifyClient {
         shuffle: Boolean = false,
         onUpdated: (SpotifyConfig) -> Unit,
     ): ConnectPlayResult {
+        return requestPlayback(cfg, spotifyUri, volumePercent, shuffle, onUpdated, { true }) { devices ->
+            matchConnectDevice(devices, preferredDeviceId, preferredDeviceName)
+        }
+    }
+
+    internal fun playOnPhone(
+        cfg: SpotifyConfig,
+        model: String,
+        spotifyUri: String,
+        shuffle: Boolean,
+        stillRinging: () -> Boolean,
+        onUpdated: (SpotifyConfig) -> Unit,
+    ): ConnectPlayResult {
+        return requestPlayback(cfg, spotifyUri, null, shuffle, onUpdated, stillRinging) { devices ->
+            phoneForAlarm(devices, model)
+        }
+    }
+
+    private fun requestPlayback(
+        cfg: SpotifyConfig,
+        spotifyUri: String,
+        volumePercent: Int?,
+        shuffle: Boolean,
+        onUpdated: (SpotifyConfig) -> Unit,
+        stillRinging: () -> Boolean,
+        select: (List<SpotifyDevice>) -> SpotifyDevice?,
+    ): ConnectPlayResult {
         val canonicalUri = ClockMath.toSpotifyAppUri(spotifyUri)
         if (canonicalUri.isBlank()) return ConnectPlayResult(error = "Invalid Spotify URI")
         val fresh = refreshIfNeeded(cfg, onUpdated)
@@ -212,16 +239,16 @@ object SpotifyClient {
         if (devices.isEmpty()) {
             return ConnectPlayResult(error = "No active Spotify Connect devices")
         }
-        val target = matchConnectDevice(devices, preferredDeviceId, preferredDeviceName)
-            ?: return ConnectPlayResult(
-                error = "Spotify Connect: ${preferredDeviceName.ifBlank { "speaker" }} offline",
-            )
+        val target = select(devices) ?: return ConnectPlayResult(error = "Spotify Connect device unavailable")
+        if (!stillRinging()) return ConnectPlayResult(error = "Alarm stopped")
         val devId = target.id
         val qDev = URLEncoder.encode(devId, "UTF-8")
 
         // Pre-set volume/shuffle when device is already active
         if (target.isActive) {
-            apiRequest("PUT", "$API_BASE/me/player/volume?volume_percent=${volumePercent.coerceIn(1, 100)}&device_id=$qDev", fresh.accessToken, "")
+            if (volumePercent != null) {
+                apiRequest("PUT", "$API_BASE/me/player/volume?volume_percent=${volumePercent.coerceIn(1, 100)}&device_id=$qDev", fresh.accessToken, "")
+            }
             if (shuffle) {
                 apiRequest("PUT", "$API_BASE/me/player/shuffle?state=true&device_id=$qDev", fresh.accessToken, "")
             }
@@ -234,10 +261,12 @@ object SpotifyClient {
                 put("context_uri", canonicalUri)
             }
         }
+        if (!stillRinging()) return ConnectPlayResult(error = "Alarm stopped")
         var playResp = apiRequest("PUT", "$API_BASE/me/player/play?device_id=$qDev", fresh.accessToken, body.toString())
 
         // Inactive Connect speakers often reject direct /play with 404 until playback is transferred first
         if (playResp.code !in 200..299) {
+            if (!stillRinging()) return ConnectPlayResult(error = "Alarm stopped")
             val transferBody = JSONObject()
                 .put("device_ids", JSONArray().put(devId))
                 .put("play", false)
@@ -245,6 +274,7 @@ object SpotifyClient {
             val tr = apiRequest("PUT", "$API_BASE/me/player", fresh.accessToken, transferBody)
             if (tr.code in 200..299) {
                 runCatching { Thread.sleep(400L) }
+                if (!stillRinging()) return ConnectPlayResult(error = "Alarm stopped")
                 playResp = apiRequest("PUT", "$API_BASE/me/player/play?device_id=$qDev", fresh.accessToken, body.toString())
             }
         }
@@ -257,8 +287,10 @@ object SpotifyClient {
         }
 
         // Apply volume & shuffle after playback activates on previously idle devices
-        if (!target.isActive) {
-            apiRequest("PUT", "$API_BASE/me/player/volume?volume_percent=${volumePercent.coerceIn(1, 100)}&device_id=$qDev", fresh.accessToken, "")
+        if (!target.isActive && stillRinging()) {
+            if (volumePercent != null) {
+                apiRequest("PUT", "$API_BASE/me/player/volume?volume_percent=${volumePercent.coerceIn(1, 100)}&device_id=$qDev", fresh.accessToken, "")
+            }
             if (shuffle) {
                 apiRequest("PUT", "$API_BASE/me/player/shuffle?state=true&device_id=$qDev", fresh.accessToken, "")
             }
@@ -333,6 +365,11 @@ object SpotifyClient {
         return devices.firstOrNull { it.isActive } ?: devices.firstOrNull()
     }
 
+    internal fun phoneForAlarm(devices: List<SpotifyDevice>, model: String): SpotifyDevice? {
+        val phones = devices.filter { it.type.equals("Smartphone", ignoreCase = true) && it.id.isNotBlank() }
+        return phones.singleOrNull { it.name.equals(model, ignoreCase = true) } ?: phones.singleOrNull()
+    }
+
     internal fun findPhoneConnectDevice(devices: List<SpotifyDevice>): SpotifyDevice? =
         devices.firstOrNull { it.type.equals("Smartphone", ignoreCase = true) && it.isActive }
             ?: devices.firstOrNull { it.type.equals("Smartphone", ignoreCase = true) }
@@ -368,6 +405,31 @@ object SpotifyClient {
         val qDev = URLEncoder.encode(deviceId, "UTF-8")
         val r = apiRequest("PUT", "$API_BASE/me/player/volume?volume_percent=${volumePercent.coerceIn(1, 100)}&device_id=$qDev", fresh.accessToken, "")
         return r.code in 200..299
+    }
+
+    internal fun matchesPhonePlayback(body: String, deviceId: String, uri: String): Boolean {
+        if (deviceId.isBlank() || uri.isBlank()) return false
+        return runCatching {
+            val state = JSONObject(body)
+            val device = state.getJSONObject("device")
+            val item = state.optJSONObject("item")
+            state.optBoolean("is_playing") && device.optString("id") == deviceId &&
+                device.optInt("volume_percent", -1) != 0 &&
+                (state.optJSONObject("context")?.optString("uri") == uri ||
+                    item?.optString("uri") == uri ||
+                    item?.optJSONObject("linked_from")?.optString("uri") == uri)
+        }.getOrDefault(false)
+    }
+
+    fun isPhonePlayback(
+        cfg: SpotifyConfig,
+        deviceId: String,
+        uri: String,
+        onUpdated: (SpotifyConfig) -> Unit,
+    ): Boolean {
+        val fresh = refreshIfNeeded(cfg, onUpdated) ?: return false
+        val response = apiRequest("GET", "$API_BASE/me/player", fresh.accessToken)
+        return response.code == 200 && matchesPhonePlayback(response.body, deviceId, uri)
     }
 
     fun isActivelyPlaying(cfg: SpotifyConfig, onUpdated: (SpotifyConfig) -> Unit): Boolean {
