@@ -12,8 +12,13 @@ internal class RingVolume(private val read: () -> Int, private val write: (Int) 
             applied = null
             return
         }
-        if (current != level) write(level)
-        applied = level
+        if (current != level) {
+            write(level)
+            // Android can clamp an app's alarm volume above the requested fade level.
+            applied = read()
+        } else {
+            applied = current
+        }
     }
 
     fun restore() {

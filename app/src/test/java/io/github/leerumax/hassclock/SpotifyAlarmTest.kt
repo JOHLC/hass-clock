@@ -6,6 +6,8 @@ import io.github.leerumax.hassclock.alarm.alarmFadeLevel
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.SoundSource
 import io.github.leerumax.hassclock.model.SpeakerType
+import io.github.leerumax.hassclock.spotify.AlarmPlaylist
+import io.github.leerumax.hassclock.spotify.SpotifyClient
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -76,10 +78,42 @@ class SpotifyAlarmTest {
     }
 
     @Test fun fadeNeverStartsAtZeroAndStopsAtTarget() {
-        assertEquals(1, alarmFadeLevel(7, 30, 0))
-        assertEquals(4, alarmFadeLevel(7, 30, 15_000))
+        assertEquals(3, alarmFadeLevel(7, 30, 0))
+        assertEquals(5, alarmFadeLevel(7, 30, 15_000))
         assertEquals(7, alarmFadeLevel(7, 30, 31_000))
         assertEquals(3, alarmFadeLevel(3, 0, 0))
         assertEquals(1, alarmFadeLevel(1, 30, 500))
+    }
+
+    @Test fun wakePresetUsesFourLevelsOverFifteenSeconds() {
+        val target = 7 * 86 / 100
+        assertEquals(listOf(3, 3, 4, 5, 6, 6),
+            listOf(0L, 4999L, 5000L, 10000L, 15000L, 16000L).map { alarmFadeLevel(target, 15, it) })
+    }
+
+    @Test fun choosesAnotherTrackWhenAvailable() {
+        assertNull(AlarmPlaylist.choose(emptySet(), null))
+        assertEquals("one", AlarmPlaylist.choose(setOf("one"), "one"))
+        assertEquals("two", AlarmPlaylist.choose(setOf("one", "two"), "one"))
+        assertTrue(AlarmPlaylist.choose(setOf("one", "two"), null) in setOf("one", "two"))
+    }
+
+    @Test fun filtersUnusableAndDuplicatePlaylistEntries() {
+        val a = "spotify:track:" + "a".repeat(22)
+        val b = "spotify:track:" + "b".repeat(22)
+        val body = """{"items":[{"item":{"uri":"$a"}},{"track":{"uri":"$a"}},
+            {"item":null},{"item":{"uri":"spotify:episode:bad"}},
+            {"item":{"uri":"$b","is_playable":false}},{"is_local":true,"item":{"uri":"$b"}}]}"""
+        assertEquals(listOf(a), SpotifyClient.parseAlarmTracks(body))
+        assertNull(SpotifyClient.parseAlarmTracks("invalid"))
+        assertEquals(emptyList<String>(), SpotifyClient.parseAlarmTracks("""{"items":[]}"""))
+    }
+
+    @Test fun changingTracksPreservesWatchdogGraceButRequiresNewConfirmation() {
+        val first = confirmed()
+        assertFalse(first.needsFallback(90_000, true))
+        val next = first.next("spotify:track:next")
+        assertFalse(next.needsFallback(91_000, false))
+        assertTrue(next.needsFallback(94_000, false))
     }
 }

@@ -410,4 +410,5 @@
     <string name="spotify_alarm_disable">Switch back to media volume</string>
     <string name="spotify_alarm_connected">Spotify App Remote connected. Test with the screen locked before relying on this alarm.</string>
     <string name="spotify_alarm_failed">App Remote did not connect. Check Spotify sign-in, Android package and signing fingerprint. Media playback mode is unchanged.</string>
+    <string name="spotify_wake_preset">Use wake-up preset (86%, 15s fade, shuffle)</string>
 </resources>

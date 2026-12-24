@@ -22,6 +22,7 @@ internal object AlarmRemote {
 
     fun disable(context: Context) {
         prefs(context).edit().remove(CLIENT).apply()
+        AlarmPlaylist.clear(context)
     }
 
     fun authorize(context: Context, client: String, done: (Boolean) -> Unit) {

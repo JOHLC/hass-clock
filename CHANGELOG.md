@@ -2,6 +2,11 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.3-johlc.3] - 2026-12-24
+- Add a phone Spotify playlist preset for shuffle, 86% target volume and a 15-second fade.
+- Prepare track IDs before ringing and avoid repeating the last confirmed opening track when alternatives are available.
+- Track Android's applied volume so a minimum volume limit does not interrupt the fade or prevent restoration. Manual adjustments still take priority.
+
 ## [0.8.3-johlc.2] - 2026-12-24
 - Add optional Spotify App Remote alarm playback for phone alarms. Enable it in Spotify Direct after registering the signing certificate.
 - Check the local connection silently 35 seconds before eligible alarms and snoozes. Ringing remains independent of this check.

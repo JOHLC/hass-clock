@@ -6,12 +6,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.model.Alarm
+import io.github.leerumax.hassclock.model.ClockMath
 import io.github.leerumax.hassclock.model.SoundSource
 import io.github.leerumax.hassclock.model.SpeakerType
 import io.github.leerumax.hassclock.spotify.AlarmRemote
+import io.github.leerumax.hassclock.spotify.AlarmPlaylist
 
 internal object PreparationWindow {
     const val LEAD_MS = 35_000L
@@ -35,6 +39,25 @@ class SpotifyPreparation : BroadcastReceiver() {
             !AlarmRemote.enabled(app, config)) return
 
         val pending = goAsync()
+        val playlist = ClockMath.toSpotifyAppUri(alarm.spotifyUri)
+        val prepareTracks = alarm.spotifyShuffle && playlist.startsWith("spotify:playlist:")
+        val main = Handler(Looper.getMainLooper())
+        var remaining = if (prepareTracks) 2 else 1
+        // Bound the receiver lifetime even when the token or metadata request stalls.
+        val timeout = Runnable {
+            if (remaining > 0) {
+                remaining = 0
+                pending.finish()
+            }
+        }
+        main.postDelayed(timeout, 8_000L)
+        fun complete() {
+            if (remaining > 0 && --remaining == 0) {
+                main.removeCallbacks(timeout)
+                pending.finish()
+            }
+        }
+        if (prepareTracks) AlarmPlaylist.prepare(app, playlist, config) { main.post { complete() } }
         // Warm the local Spotify service, then release it. Do not pin a background
         // connection or rely on either process surviving until the actual alarm.
         AlarmRemote.connect(app, config.clientId) { remote ->
@@ -42,7 +65,7 @@ class SpotifyPreparation : BroadcastReceiver() {
                 Log.i("HassClockRemote", "Silent preparation connected=${remote != null}")
                 if (remote != null) AlarmRemote.disconnect(remote)
             } finally {
-                pending.finish()
+                complete()
             }
         }
     }

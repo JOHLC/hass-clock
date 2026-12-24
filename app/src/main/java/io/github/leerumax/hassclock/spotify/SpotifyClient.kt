@@ -134,6 +134,41 @@ object SpotifyClient {
         return updated
     }
 
+    /** Metadata only. A failed request must never block the alarm or replace a good list. */
+    internal fun alarmTracks(playlist: String, cfg: SpotifyConfig, onUpdated: (SpotifyConfig) -> Unit): List<String>? {
+        val id = playlist.removePrefix("spotify:playlist:")
+        if (!playlist.startsWith("spotify:playlist:") || !id.matches(Regex("[a-zA-Z0-9]{22}"))) return null
+        val fresh = refreshIfNeeded(cfg, onUpdated) ?: return null
+        val url = "$API_BASE/playlists/$id/items?limit=50"
+        val response = apiRequest("GET", url, fresh.accessToken)
+        if (response.code != 200) return null
+        val first = parseAlarmTracks(response.body) ?: return null
+        val total = JSONObject(response.body).optInt("total", 0)
+        // Sample a page by position so large playlists can open beyond the first 50.
+        // Limit preparation to two page requests, even for very large collections.
+        if (total <= 50) return first
+        val offset = kotlin.random.Random.nextInt(total) / 50 * 50
+        if (offset == 0) return first
+        val page = apiRequest("GET", "$url&offset=$offset", fresh.accessToken)
+        if (page.code != 200) return first
+        val sample = parseAlarmTracks(page.body).orEmpty()
+        return if (sample.size >= 2) sample else (sample + first).distinct()
+    }
+
+    internal fun parseAlarmTracks(body: String): List<String>? {
+        val items = runCatching { JSONObject(body).getJSONArray("items") }.getOrNull() ?: return null
+        return buildList {
+            for (i in 0 until items.length()) {
+                val row = items.optJSONObject(i) ?: continue
+                val item = row.optJSONObject("item") ?: row.optJSONObject("track") ?: continue
+                if (row.optBoolean("is_local") || item.optBoolean("is_local") ||
+                    !item.optBoolean("is_playable", true) || item.has("restrictions")) continue
+                val uri = item.optString("uri")
+                if (uri.matches(Regex("spotify:track:[a-zA-Z0-9]{22}"))) add(uri)
+            }
+        }.distinct()
+    }
+
     fun getUserPlaylists(cfg: SpotifyConfig, onUpdated: (SpotifyConfig) -> Unit): List<MediaCatalogItem> {
         val fresh = refreshIfNeeded(cfg, onUpdated) ?: return emptyList()
         val resp = apiRequest("GET", "$API_BASE/me/playlists?limit=50", fresh.accessToken)

@@ -328,6 +328,12 @@ fun AlarmEditorDialog(
                                 checked = alarm.spotifyShuffle,
                                 onCheckedChange = { alarm = alarm.copy(spotifyShuffle = it) },
                             )
+                            if (alarm.speakerType == SpeakerType.PHONE &&
+                                ClockMath.toSpotifyAppUri(alarm.spotifyUri).startsWith("spotify:playlist:")) {
+                                TextButton(onClick = {
+                                    alarm = alarm.copy(volumePercent = 86, fadeInSeconds = 15, spotifyShuffle = true)
+                                }) { Text(stringResource(R.string.spotify_wake_preset)) }
+                            }
                         }
                     }
 

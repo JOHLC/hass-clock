@@ -8,6 +8,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RingAudioTest {
+    @Test fun clampedAlarmRestoresAfterQuietFade() {
+        var level = 7
+        val volume = RingVolume({ level }, { level = it.coerceAtLeast(3) })
+        volume.set(1)
+        volume.set(2)
+        volume.set(3)
+        assertEquals(3, level)
+        volume.restore()
+        assertEquals(7, level)
+    }
+
+    @Test fun clampedStartAllowsFadeAndRespectsLaterUserAdjustment() {
+        var level = 7
+        val volume = RingVolume({ level }, { level = it.coerceAtLeast(3) })
+        volume.set(1)
+        volume.set(4)
+        assertEquals(4, level)
+        level = 5
+        volume.set(6)
+        volume.restore()
+        assertEquals(5, level)
+    }
+
     @Test fun restoresOriginalAcrossFadeAndRepeatedCleanup() {
         var level = 4
         val volume = RingVolume({ level }, { level = it })
