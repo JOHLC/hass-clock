@@ -1,3 +1,5 @@
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -31,8 +33,8 @@ android {
         applicationId = "io.github.leerumax.hassclock"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.8.3-johlc.1"
+        versionCode = 24
+        versionName = "0.8.3-johlc.2"
 
         buildConfigField("String", "DEFAULT_HA_URL", defaultField("haUrl"))
         buildConfigField("String", "DEFAULT_HA_FALLBACK_URL", defaultField("haFallbackUrl"))
@@ -98,7 +100,38 @@ tasks.withType<Test> {
     maxHeapSize = "1200m"
 }
 
+// Spotify publishes App Remote as an AAR on GitHub, outside Maven Central.
+// Pin the official binary, verify cached copies too, and never download in offline mode.
+val remoteSdk = layout.buildDirectory.file("spotify/spotify-app-remote-0.8.0.aar")
+val offlineBuild = gradle.startParameter.isOffline
+val prepareAppRemote by tasks.registering {
+    val expected = "b5a6dd880eaf01f63a871cba9ef7af77c341f8a94ffc8fdf2e9021f9a9d4c198"
+    val source = "https://github.com/spotify/android-sdk/releases/download/v0.8.0-appremote_v2.1.0-auth/spotify-app-remote-release-0.8.0.aar"
+    inputs.property("digest", expected)
+    outputs.file(remoteSdk)
+    outputs.upToDateWhen { false }
+    doLast {
+        val dest = remoteSdk.get().asFile
+        val bytes = if (dest.exists()) dest.readBytes() else {
+            check(!offlineBuild) { "Run an online build once to cache Spotify App Remote." }
+            URI(source).toURL().openConnection().apply {
+                connectTimeout = 15000
+                readTimeout = 30000
+            }.getInputStream().use { it.readBytes() }
+        }
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        check(digest == expected) { "Unexpected Spotify SDK digest. Remove $dest and retry." }
+        if (!dest.exists()) {
+            dest.parentFile.mkdirs()
+            dest.writeBytes(bytes)
+        }
+    }
+}
+
 dependencies {
+    implementation(files(remoteSdk).builtBy(prepareAppRemote))
+    implementation("com.google.code.gson:gson:2.10.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")

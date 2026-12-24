@@ -34,6 +34,7 @@ import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.ha.PhoneAudioResolver
 import io.github.leerumax.hassclock.model.*
 import io.github.leerumax.hassclock.sleep.SleepModeController
+import io.github.leerumax.hassclock.spotify.AlarmRemote
 import io.github.leerumax.hassclock.spotify.SpotifyClient
 import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.util.NetworkWakeHelper
@@ -51,6 +52,7 @@ class AlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var buttonListener: HaButtonListener? = null
     private var currentAlarm: Alarm? = null
+    private var spotifyAlarm: SpotifyAlarmSession? = null
     @Volatile private var phoneWatchdog: PhonePlaybackWatchdog? = null
     private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     private fun volumeFor(stream: Int) = RingVolume(
@@ -615,6 +617,16 @@ class AlarmService : Service() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val canonicalUri = ClockMath.toSpotifyAppUri(rawUri)
         val hasCanonical = canonicalUri.isNotBlank()
+        if (hasCanonical && alarm.speakerType == SpeakerType.PHONE &&
+            alarm.soundSource == SoundSource.SPOTIFY && AlarmRemote.enabled(this, spCfg)) {
+            val session = SpotifyAlarmSession(applicationContext, alarm, canonicalUri, spCfg.clientId, alarmLevel) {
+                spotifyAlarm = null
+                triggerLocalFallback(alarm, "Spotify fallback")
+            }
+            spotifyAlarm = session
+            session.start()
+            return
+        }
         val connected = spCfg.isConnected && hasCanonical
         val watch = PhonePlaybackWatchdog(connected)
         phoneWatchdog = watch
@@ -920,6 +932,8 @@ class AlarmService : Service() {
 
     private fun stopPlaybackOnly() {
         handler.removeCallbacksAndMessages(null)
+        spotifyAlarm?.stop()
+        spotifyAlarm = null
         phoneWatchdog = null
         restoreVolume(musicLevel)
         restoreVolume(alarmLevel)

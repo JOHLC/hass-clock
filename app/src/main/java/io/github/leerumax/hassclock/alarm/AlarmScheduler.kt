@@ -184,9 +184,11 @@ object AlarmScheduler {
         val haConfigured = store.current.haConfig.isConfigured && store.current.haConfig.localUrls().isNotEmpty()
         for (alarm in store.current.alarms) {
             cancelAlarm(appCtx, am, alarm.id)
+            SpotifyPreparation.cancel(appCtx, am, alarm.id, snooze = false)
             if (alarm.enabled) {
                 val triggerMs = computeNextTriggerMillis(alarm.hour, alarm.minute, alarm.repeatDays, now, alarm.skipUntilEpochMs)
                 scheduleExactAlarmClock(appCtx, am, alarm.id, triggerMs)
+                SpotifyPreparation.schedule(appCtx, am, alarm, triggerMs, snooze = false)
                 val hasWakeLight = alarm.wakeUpLightEnabled && (alarm.wakeUpAreaIds.isNotEmpty() || alarm.wakeUpLightEntityIds.isNotEmpty())
                 val wakeMs = if (hasWakeLight) triggerMs - alarm.wakeUpDurationMinutes * 60_000L else triggerMs
                 if (hasWakeLight && wakeMs > nowMs + 5_000L) {
@@ -289,10 +291,15 @@ object AlarmScheduler {
         runCatching {
             am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerMs, showPi), pi)
         }
+        SpotifyPreparation.cancel(appCtx, am, alarmId, snooze = true)
+        ClockStore.get(appCtx).findAlarm(alarmId)?.let {
+            SpotifyPreparation.schedule(appCtx, am, it, triggerMs, snooze = true)
+        }
     }
 
     fun cancelSnooze(context: Context, alarmId: String) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        SpotifyPreparation.cancel(context, am, alarmId, snooze = true)
         val pi = PendingIntent.getBroadcast(
             context,
             requestCode("snooze:$alarmId"),

@@ -43,6 +43,7 @@ import io.github.leerumax.hassclock.model.ButtonPressAction
 import io.github.leerumax.hassclock.model.SpotifyConfig
 import io.github.leerumax.hassclock.model.VoiceAnnounceMode
 import io.github.leerumax.hassclock.sleep.SleepModeController
+import io.github.leerumax.hassclock.spotify.AlarmRemote
 import io.github.leerumax.hassclock.spotify.SpotifyClient
 import io.github.leerumax.hassclock.ui.components.*
 import io.github.leerumax.hassclock.ui.theme.*
@@ -72,6 +73,10 @@ fun SettingsDialog(
 
     var spotifyClientId by remember { mutableStateOf(state.spotifyConfig.clientId) }
     var spotifyStatus by remember { mutableStateOf("") }
+    var remoteBusy by remember { mutableStateOf(false) }
+    var remoteEnabled by remember(state.spotifyConfig.clientId, state.spotifyConfig.isConnected) {
+        mutableStateOf(AlarmRemote.enabled(ctx, state.spotifyConfig))
+    }
 
     var voiceMode by remember { mutableStateOf(state.voiceConfig.mode) }
     var webhookUrl by remember { mutableStateOf(state.voiceConfig.webhookUrl) }
@@ -544,6 +549,8 @@ fun SettingsDialog(
                             OutlinedButton(
                                 shape = RoundedCornerShape(10.dp),
                                 onClick = {
+                                    AlarmRemote.disable(ctx)
+                                    remoteEnabled = false
                                     store.updateSpotifyConfig {
                                         it.copy(accessToken = "", refreshToken = "", expiresAtEpochMs = 0L, userDisplayName = "")
                                     }
@@ -574,6 +581,38 @@ fun SettingsDialog(
                         }
                     }
 
+                    if (state.spotifyConfig.isConnected) {
+                        Text(stringResource(R.string.spotify_alarm_help))
+                        OutlinedButton(
+                            enabled = !remoteBusy,
+                            onClick = {
+                                val app = ctx.applicationContext
+                                if (remoteEnabled) {
+                                    AlarmRemote.disable(app)
+                                    remoteEnabled = false
+                                    spotifyStatus = ""
+                                    AlarmScheduler.rescheduleAll(app, skipBridgeSync = true)
+                                } else {
+                                    remoteBusy = true
+                                    val client = state.spotifyConfig.clientId
+                                    AlarmRemote.authorize(app, client) { ok ->
+                                        remoteBusy = false
+                                        val current = store.current.spotifyConfig
+                                        remoteEnabled = ok && current.isConnected && current.clientId == client
+                                        if (remoteEnabled) {
+                                            AlarmScheduler.rescheduleAll(app, skipBridgeSync = true)
+                                            spotifyStatus = app.getString(R.string.spotify_alarm_connected)
+                                        } else {
+                                            AlarmRemote.disable(app)
+                                            spotifyStatus = app.getString(R.string.spotify_alarm_failed)
+                                        }
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(stringResource(if (remoteEnabled) R.string.spotify_alarm_disable else R.string.spotify_alarm_enable))
+                        }
+                    }
                     if (spotifyStatus.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(spotifyStatus, style = MaterialTheme.typography.bodySmall, color = SpotifyGreen)

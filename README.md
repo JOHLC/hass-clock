@@ -30,7 +30,7 @@ Choose the setup that fits your home — every mode is first-class and you can u
 
 ### Alarms and wake-up light
 - Play alarms on your phone, any Home Assistant speaker or speaker group (Music Assistant, Sonos, Google Cast, ESPHome, native HA `media_player` groups), or a direct Spotify Connect device.
-- Automatic 12-second playback watchdog: if an external speaker, stream, or music service fails to start, the phone alarm tone takes over so you do not oversleep.
+- The optional Spotify alarm mode checks for playback after 10 seconds. The standard Spotify media path uses a 12-second deadline. Keep an independent alarm until you verify audible playback on your phone.
 - Music Assistant library browser and cross-provider search (playlists, radio stations, albums, tracks, artists, podcasts) with shuffle and radio mode.
 - Direct Spotify integration via OAuth 2.0 PKCE (`hassclock://spotify-callback`) if you want Spotify without Music Assistant.
 - Room wake-up light: discovers your Home Assistant areas and `light.*` entities (filtering out speaker indicator LEDs) and ramps brightness with a 5-stop sunrise RGB curve for color lights (`#ff0000` to `#ffa700`) and a toggleable warm-to-cool Kelvin range (`1800–6500 K`, clamped per bulb) for tunable white lights over 5 to 30 minutes before the alarm.
@@ -91,6 +91,17 @@ Download the latest `hass-clock-v*.apk` from [GitHub Releases](https://github.co
 2. Add `hassclock://spotify-callback` as a Redirect URI.
 3. Paste the Client ID under **Settings -> Spotify Direct** and tap **Sign in with Spotify**.
 
+### Optional Spotify alarm audio (JOHLC builds)
+
+1. Install Spotify on the same phone, sign in and complete Spotify Direct setup above.
+2. Register the package `io.github.leerumax.hassclock` and your build's SHA-1 [signing certificate fingerprint](https://developer.spotify.com/personal/documentation/android/tutorials/application-fingerprints) in the same Spotify developer app.
+3. In **Settings > Spotify Direct**, tap **Enable Spotify alarm audio** and grant App Remote access. **Switch back to media volume** disables this mode.
+4. Select a Spotify playlist with **Phone** output. Schedule a one-time alarm at least two minutes ahead, lock the screen, and verify sound, snooze, dismissal and volume restoration.
+
+HassClock briefly connects to the installed Spotify app 35 seconds before eligible alarms and snoozes. This best-effort check does not request playback or authorization. Android can delay it. At ring time HassClock reconnects and requests [Spotify's alarm stream](https://spotify.github.io/android-sdk/app-remote-lib/docs/com/spotify/android/appremote/api/PlayerApi.StreamType.html) without a Web API device lookup. Skipping a track or changing playback in Spotify may return audio to media volume.
+
+The ringtone is reserved for failure. The app checks the requested track or context, Spotify playback state and Android alarm audio activity. These signals cannot prove that a speaker is audible. If the check fails at 10 seconds, or sustained playback is lost, it switches to a local ringtone.
+
 ### Optional: Samsung Modes & Routines (native Samsung Sleep Mode)
 Samsung locks direct third-party toggling of **Sleep Mode** (`com.samsung.android.app.routines`) behind `signature|privileged` system permissions. HassClock works around this cleanly with zero root or hacks:
 - HassClock reads Samsung's active mode (`Settings.Global.mode_id == 100`) so the **Sleep Mode** button at the top of the **Bedtime** tab, home-screen widget, and alarm-dismiss logic always stay in sync with Samsung Sleep Mode — even when toggled from Samsung Quick Settings.
@@ -112,6 +123,8 @@ To make Samsung's native **Sleep Mode** (including Eye Comfort Shield, Power Sav
 - Network requests go only to your configured Home Assistant URL(s), Spotify API (only if you sign in), and RadioBrowser API (only when streaming a Music Assistant radio station directly on your phone).
 
 ## Build from source
+
+The first build downloads Spotify App Remote 0.8.0 from the official GitHub release and verifies its SHA-256. The SDK uses Gson 2.10.1. Rebuilding offline requires cached dependencies and the verified AAR in the app build directory. A clean build downloads it again.
 
 Requirements: JDK 17 and Android SDK 36 (`compileSdk = 36`, `targetSdk = 35`).
 

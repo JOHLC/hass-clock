@@ -2,6 +2,11 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.3-johlc.2] - 2026-12-24
+- Add optional Spotify App Remote alarm playback for phone alarms. Enable it in Spotify Direct after registering the signing certificate.
+- Check the local connection silently 35 seconds before eligible alarms and snoozes. Ringing remains independent of this check.
+- Request alarm volume, monitor playback and switch to a local ringtone if playback is unconfirmed at 10 seconds or later interrupted.
+
 ## [0.8.3-johlc.1] - 2026-12-24
 - Restore media and alarm volume on snooze, dismissal, alarm replacement and normal service shutdown. Preserve manual changes detected during a fade or cleanup.
 - For Spotify on the phone, use Android volume control and check the Connect device and requested content before accepting playback. After 12 seconds, fall back to the local alarm if confirmation or local music activity is missing. Check for sustained loss of local music every two seconds thereafter.

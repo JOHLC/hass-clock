@@ -405,4 +405,9 @@
     <string name="sleep_samsung_channel_desc">Silent signal notification so Samsung Modes &amp; Routines can toggle Sleep Mode.</string>
     <string name="sleep_samsung_bedtime_started">HassClock bedtime started (Samsung Routine trigger)</string>
     <string name="sleep_samsung_wakeup">HassClock wake-up (Samsung Routine trigger)</string>
+    <string name="spotify_alarm_help">Use alarm volume for Spotify on this phone. HassClock checks the connection silently 35 seconds before ringing. If playback cannot be confirmed after 10 seconds, the local ringtone plays.</string>
+    <string name="spotify_alarm_enable">Enable Spotify alarm audio</string>
+    <string name="spotify_alarm_disable">Switch back to media volume</string>
+    <string name="spotify_alarm_connected">Spotify App Remote connected. Test with the screen locked before relying on this alarm.</string>
+    <string name="spotify_alarm_failed">App Remote did not connect. Check Spotify sign-in, Android package and signing fingerprint. Media playback mode is unchanged.</string>
 </resources>

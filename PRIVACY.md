@@ -1,6 +1,6 @@
 # Privacy Policy for HassClock
 
-Last updated: December 4, 2026
+Last updated December 24, 2026
 
 HassClock is an open-source, local-first Android alarm clock for Home Assistant (`io.github.leerumax.hassclock`).
 
@@ -19,6 +19,7 @@ If you use the optional JSON export feature, the backup file is saved only to th
 HassClock only sends network requests to endpoints you configure or opt into:
 
 - Your configured Home Assistant server URL(s) (local LAN and optional external URL) to sync rooms, lights, speakers, routines, presence, buttons, and next-alarm helpers.
+- When you enable Spotify alarm audio, App Remote connects to the installed Spotify app shortly before eligible alarms and at ring time. HassClock saves the enabled client ID on your phone and uses the requested Spotify URI and player state for playback checks. Spotify handles its own network activity.
 - Spotify Web API (`accounts.spotify.com` and `api.spotify.com`), only if you explicitly sign in with Spotify Direct.
 - RadioBrowser public directory API (`api.radio-browser.info`), only when resolving a Music Assistant radio station to stream directly on your phone.
 - Optional user-configured webhook URLs for timer announcements or next-alarm sync.
