@@ -131,6 +131,7 @@ data class Alarm(
 ) {
     fun withSpotifyWakePreset(): Alarm = copy(volumePercent = 100, fadeInSeconds = 10, spotifyShuffle = true)
 
+    // Home Assistant wire format. UI and notifications use ClockDisplay instead.
     fun formattedTime(): String = "%02d:%02d".format(hour, minute)
 
     fun speakerDisplayName(phoneLabel: String): String = when (speakerType) {
@@ -779,6 +780,16 @@ data class TimerItem(
     }
 }
 
+enum class ClockFormat {
+    SYSTEM, HOUR_12, HOUR_24;
+
+    fun use24Hour(system24Hour: Boolean): Boolean = when (this) {
+        SYSTEM -> system24Hour
+        HOUR_12 -> false
+        HOUR_24 -> true
+    }
+}
+
 data class AppSettings(
     val showSecondsOnWorldClock: Boolean = false,
     val autoSilenceMinutes: Int = 10,
@@ -794,6 +805,7 @@ data class AppSettings(
     val turnOffDndOnAlarm: Boolean = true,
     val appLanguage: String = "",
     val buttonConfig: HaButtonConfig = HaButtonConfig(),
+    val clockFormat: ClockFormat = ClockFormat.SYSTEM,
 ) {
     fun toJson() = JSONObject().apply {
         put("showSecondsOnWorldClock", showSecondsOnWorldClock)
@@ -809,6 +821,7 @@ data class AppSettings(
         put("nextAlarmWebhookUrl", nextAlarmWebhookUrl)
         put("turnOffDndOnAlarm", turnOffDndOnAlarm)
         put("appLanguage", appLanguage)
+        put("clockFormat", clockFormat.name)
         put("buttonConfig", buttonConfig.toJson())
     }
     companion object {
@@ -826,6 +839,7 @@ data class AppSettings(
             nextAlarmWebhookUrl = o.optString("nextAlarmWebhookUrl", ""),
             turnOffDndOnAlarm = o.optBoolean("turnOffDndOnAlarm", true),
             appLanguage = o.optString("appLanguage", ""),
+            clockFormat = ClockFormat.entries.firstOrNull { it.name == o.optString("clockFormat") } ?: ClockFormat.SYSTEM,
             buttonConfig = HaButtonConfig.fromJson(o.optJSONObject("buttonConfig")),
         )
     }

@@ -38,6 +38,7 @@ import io.github.leerumax.hassclock.ui.components.HaIcons
 import io.github.leerumax.hassclock.ui.theme.HaBlue
 import io.github.leerumax.hassclock.ui.theme.HaError
 import io.github.leerumax.hassclock.ui.theme.HassClockTheme
+import io.github.leerumax.hassclock.ui.theme.LocalClockDisplay
 import io.github.leerumax.hassclock.ui.theme.SunriseAmber
 import io.github.leerumax.hassclock.util.LocaleHelper
 import kotlinx.coroutines.delay
@@ -100,7 +101,6 @@ class AlarmRingingActivity : ComponentActivity() {
         }
 
         val nowTime = LocalTime.now()
-        val timeText = alarm?.formattedTime() ?: "%02d:%02d".format(nowTime.hour, nowTime.minute)
         val dateText = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE d MMM", LocaleHelper.activeLocale(this)))
         val label = alarm?.label?.ifBlank { getString(R.string.alarm_single) } ?: getString(R.string.alarm_single)
         val canSnooze = alarm?.snoozeEnabled ?: true
@@ -111,6 +111,8 @@ class AlarmRingingActivity : ComponentActivity() {
 
         setContent {
             HassClockTheme {
+                val clock = LocalClockDisplay.current
+                val timeText = if (alarm != null) clock.format(alarm) else clock.format(nowTime)
                 var holdingBypass by remember { mutableStateOf(false) }
                 var holdProgress by remember { mutableFloatStateOf(0f) }
 
@@ -149,7 +151,7 @@ class AlarmRingingActivity : ComponentActivity() {
                     ) {
                         Text(label, style = MaterialTheme.typography.headlineSmall, color = Color.White.copy(alpha = 0.9f))
                         Spacer(Modifier.height(8.dp))
-                        Text(timeText, fontSize = 84.sp, fontWeight = FontWeight.Light, color = Color.White)
+                        Text(timeText, fontSize = if (clock.is24Hour) 84.sp else 56.sp, fontWeight = FontWeight.Light, color = Color.White)
                         Text(dateText, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.72f))
                         if (speakerLabelState.isNotBlank()) {
                             Spacer(Modifier.height(14.dp))

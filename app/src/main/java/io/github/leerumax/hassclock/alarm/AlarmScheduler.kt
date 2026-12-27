@@ -13,6 +13,7 @@ import io.github.leerumax.hassclock.ha.HaClient
 import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.model.BedtimeConfig
+import io.github.leerumax.hassclock.util.ClockDisplay
 import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import java.time.Instant
@@ -121,11 +122,16 @@ object AlarmScheduler {
         rescheduleAll(appCtx)
     }
 
-    fun formatWidgetAlarmLabel(triggerMillis: Long, locale: Locale = Locale.getDefault(), zone: ZoneId = ZoneId.systemDefault()): String {
+    fun formatWidgetAlarmLabel(
+        triggerMillis: Long,
+        locale: Locale = Locale.getDefault(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        is24Hour: Boolean = true,
+    ): String {
         val dt = Instant.ofEpochMilli(triggerMillis).atZone(zone)
         val dayFmt = DateTimeFormatter.ofPattern("EEE", locale)
         val day = dt.format(dayFmt).trimEnd('.').lowercase(locale)
-        return "$day %02d:%02d".format(dt.hour, dt.minute)
+        return "$day ${ClockDisplay(is24Hour, locale).format(dt.toLocalTime())}"
     }
 
     fun formatTimeUntil(triggerMillis: Long, nowMillis: Long = System.currentTimeMillis(), dutch: Boolean = false): String {

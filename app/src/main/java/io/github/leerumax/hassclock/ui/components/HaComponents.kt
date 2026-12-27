@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -24,11 +26,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.leerumax.hassclock.R
+import io.github.leerumax.hassclock.ui.theme.LocalClockDisplay
+import io.github.leerumax.hassclock.util.ClockDisplay
 import kotlin.math.roundToInt
 
 /**
@@ -212,6 +217,7 @@ fun <T> HaSegmentedRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier
             .fillMaxWidth()
+            .selectableGroup()
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
@@ -235,7 +241,9 @@ fun <T> HaSegmentedRow(
                     .height(36.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(bg)
-                    .then(if (opt.enabled) Modifier.clickable { onSelect(opt.value) } else Modifier)
+                    .selectable(selected = isSel, enabled = opt.enabled, role = Role.RadioButton) {
+                        onSelect(opt.value)
+                    }
                     .padding(horizontal = 4.dp),
             ) {
                 Text(
@@ -339,6 +347,7 @@ fun HaTimeStepper(
     minute: Int,
     onChange: (hour: Int, minute: Int) -> Unit,
 ) {
+    val clock = LocalClockDisplay.current
     var showDial by remember { mutableStateOf(false) }
 
     Row(
@@ -347,7 +356,7 @@ fun HaTimeStepper(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     ) {
         TimeDigitColumn(
-            value = "%02d".format(hour),
+            value = clock.hourText(hour),
             onUp = { onChange((hour + 1) % 24, minute) },
             onDown = { onChange((hour + 23) % 24, minute) },
             onTapDigit = { showDial = true },
@@ -360,15 +369,26 @@ fun HaTimeStepper(
             modifier = Modifier.padding(horizontal = 12.dp),
         )
         TimeDigitColumn(
-            value = "%02d".format(minute),
+            value = "%02d".format(clock.locale, minute),
             onUp = { onChange(hour, (minute + 1) % 60) },
             onDown = { onChange(hour, (minute + 59) % 60) },
             onTapDigit = { showDial = true },
         )
     }
 
+    if (!clock.is24Hour) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            HaSegmentedRow(
+                options = listOf(SegmentOption(false, clock.period(false)), SegmentOption(true, clock.period(true))),
+                selected = hour >= 12,
+                onSelect = { pm -> onChange(ClockDisplay.withPeriod(hour, pm), minute) },
+                modifier = Modifier.width(212.dp),
+            )
+        }
+    }
+
     if (showDial) {
-        val pickerState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
+        val pickerState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = clock.is24Hour)
         AlertDialog(
             onDismissRequest = { showDial = false },
             title = { Text(stringResource(R.string.common_set_time)) },

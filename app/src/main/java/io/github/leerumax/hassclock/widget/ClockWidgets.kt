@@ -21,6 +21,7 @@ import io.github.leerumax.hassclock.alarm.AlarmScheduler
 import io.github.leerumax.hassclock.data.ClockStore
 import io.github.leerumax.hassclock.ha.HassClockBridge
 import io.github.leerumax.hassclock.util.LocaleHelper
+import io.github.leerumax.hassclock.util.clockDisplay
 import java.time.ZonedDateTime
 
 object ClockWidgets {
@@ -153,14 +154,22 @@ object ClockWidgets {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+    // TextClock picks a slot from the device setting. Set both for an app-level override.
+    private fun RemoteViews.bindTime(id: Int, pattern: String, sizeSp: Float) {
+        setCharSequence(id, "setFormat24Hour", pattern)
+        setCharSequence(id, "setFormat12Hour", pattern)
+        setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+    }
+
     private fun bindNextAlarmRow(context: Context, views: RemoteViews, pal: WidgetPalette, accentAlarmText: Boolean = false) {
         val next = AlarmScheduler.findNextAlarm(ClockStore.get(context).current.alarms)
         if (next != null) {
+            val clock = context.clockDisplay()
             views.setViewVisibility(R.id.widget_alarm_row, View.VISIBLE)
             views.setImageViewResource(R.id.widget_alarm_icon, pal.alarmIconRes)
             views.setTextViewText(
                 R.id.widget_alarm_text,
-                AlarmScheduler.formatWidgetAlarmLabel(next.triggerMillis, LocaleHelper.activeLocale(context)),
+                AlarmScheduler.formatWidgetAlarmLabel(next.triggerMillis, clock.locale, is24Hour = clock.is24Hour),
             )
             views.setTextColor(R.id.widget_alarm_text, if (accentAlarmText) pal.accentText else pal.secondaryText)
         } else {
@@ -176,15 +185,13 @@ object ClockWidgets {
         views.setTextColor(R.id.widget_date, pal.secondaryText)
         views.setTextColor(R.id.widget_time, pal.primaryText)
 
-        if (cfg.showSeconds) {
-            views.setCharSequence(R.id.widget_time, "setFormat24Hour", "HH:mm:ss")
-            views.setCharSequence(R.id.widget_time, "setFormat12Hour", "h:mm:ss")
-            views.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, 34f)
-        } else {
-            views.setCharSequence(R.id.widget_time, "setFormat24Hour", "HH:mm")
-            views.setCharSequence(R.id.widget_time, "setFormat12Hour", "h:mm")
-            views.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, 48f)
+        val clock = context.clockDisplay()
+        val sizeSp = when {
+            clock.is24Hour -> if (cfg.showSeconds) 34f else 48f
+            cfg.showSeconds -> 26f
+            else -> 34f
         }
+        views.bindTime(R.id.widget_time, clock.pattern(cfg.showSeconds), sizeSp)
 
         bindNextAlarmRow(context, views, pal)
         return views
@@ -196,6 +203,9 @@ object ClockWidgets {
         views.setOnClickPendingIntent(R.id.widget_root, openAppIntent(context, 0, 8102))
         views.setInt(R.id.widget_card, "setBackgroundResource", pal.pillBgRes)
         views.setTextColor(R.id.widget_date, pal.secondaryText)
+        val use24 = context.clockDisplay().is24Hour
+        views.bindTime(R.id.widget_hour, if (use24) "HH" else "hh", 46f)
+        views.bindTime(R.id.widget_minute, if (use24) "mm" else "mm a", if (use24) 46f else 28f)
         views.setTextColor(R.id.widget_hour, pal.primaryText)
         views.setTextColor(R.id.widget_minute, pal.accentText)
         bindNextAlarmRow(context, views, pal)
@@ -247,7 +257,9 @@ object ClockWidgets {
 
         val name = target.label.ifBlank { lctx.getString(R.string.alarm_single) }
         views.setTextViewText(R.id.widget_alarm_name, name)
-        views.setTextViewText(R.id.widget_alarm_big_time, target.formattedTime())
+        val clock = context.clockDisplay()
+        views.setTextViewText(R.id.widget_alarm_big_time, clock.format(target))
+        views.setTextViewTextSize(R.id.widget_alarm_big_time, TypedValue.COMPLEX_UNIT_SP, if (clock.is24Hour) 25f else 19f)
         views.setTextViewText(R.id.widget_alarm_days, WidgetFormatters.formatRepeatDaysStrip(lctx, target.repeatDays))
 
         views.setTextColor(R.id.widget_alarm_name, pal.mutedText)
@@ -290,15 +302,13 @@ object ClockWidgets {
         views.setTextColor(R.id.widget_time, pal.primaryText)
         views.setTextColor(R.id.widget_date, pal.secondaryText)
 
-        if (cfg.showSeconds) {
-            views.setCharSequence(R.id.widget_time, "setFormat24Hour", "HH:mm:ss")
-            views.setCharSequence(R.id.widget_time, "setFormat12Hour", "h:mm:ss")
-            views.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, 24f)
-        } else {
-            views.setCharSequence(R.id.widget_time, "setFormat24Hour", "HH:mm")
-            views.setCharSequence(R.id.widget_time, "setFormat12Hour", "h:mm")
-            views.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, 32f)
+        val clock = context.clockDisplay()
+        val sizeSp = when {
+            clock.is24Hour -> if (cfg.showSeconds) 24f else 32f
+            cfg.showSeconds -> 17f
+            else -> 21f
         }
+        views.bindTime(R.id.widget_time, clock.pattern(cfg.showSeconds), sizeSp)
 
         bindNextAlarmRow(context, views, pal, accentAlarmText = true)
 
@@ -335,16 +345,18 @@ object ClockWidgets {
         views.setInt(R.id.widget_world_card_1, "setBackgroundResource", pal.cardBgRes)
         views.setInt(R.id.widget_world_card_2, "setBackgroundResource", pal.cardBgRes)
 
-        val fmt24 = if (cfg.showSeconds) "HH:mm:ss" else "HH:mm"
-        val fmt12 = if (cfg.showSeconds) "h:mm:ss" else "h:mm"
-        val sizeSp = if (cfg.showSeconds) 25f else 36f
+        val clock = context.clockDisplay()
+        val pattern = clock.pattern(cfg.showSeconds)
+        val sizeSp = when {
+            clock.is24Hour -> if (cfg.showSeconds) 25f else 36f
+            cfg.showSeconds -> 18f
+            else -> 24f
+        }
 
         views.setTextViewText(R.id.widget_world_city_1, c1.cityName)
         views.setTextColor(R.id.widget_world_city_1, pal.secondaryText)
         views.setString(R.id.widget_world_time_1, "setTimeZone", c1.zoneId)
-        views.setCharSequence(R.id.widget_world_time_1, "setFormat24Hour", fmt24)
-        views.setCharSequence(R.id.widget_world_time_1, "setFormat12Hour", fmt12)
-        views.setTextViewTextSize(R.id.widget_world_time_1, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        views.bindTime(R.id.widget_world_time_1, pattern, sizeSp)
         views.setTextColor(R.id.widget_world_time_1, pal.primaryText)
         views.setTextViewText(R.id.widget_world_sub_1, WidgetFormatters.formatZoneOffset(lctx, c1.zoneId, now))
         views.setTextColor(R.id.widget_world_sub_1, pal.mutedText)
@@ -352,9 +364,7 @@ object ClockWidgets {
         views.setTextViewText(R.id.widget_world_city_2, c2.cityName)
         views.setTextColor(R.id.widget_world_city_2, pal.secondaryText)
         views.setString(R.id.widget_world_time_2, "setTimeZone", c2.zoneId)
-        views.setCharSequence(R.id.widget_world_time_2, "setFormat24Hour", fmt24)
-        views.setCharSequence(R.id.widget_world_time_2, "setFormat12Hour", fmt12)
-        views.setTextViewTextSize(R.id.widget_world_time_2, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        views.bindTime(R.id.widget_world_time_2, pattern, sizeSp)
         views.setTextColor(R.id.widget_world_time_2, pal.primaryText)
         views.setTextViewText(R.id.widget_world_sub_2, WidgetFormatters.formatZoneOffset(lctx, c2.zoneId, now))
         views.setTextColor(R.id.widget_world_sub_2, pal.mutedText)

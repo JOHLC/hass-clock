@@ -20,6 +20,7 @@ import io.github.leerumax.hassclock.model.ClockMath
 import io.github.leerumax.hassclock.model.HaLight
 import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.util.NetworkWakeHelper
+import io.github.leerumax.hassclock.util.clockDisplay
 import java.util.concurrent.Executors
 
 /**
@@ -172,7 +173,7 @@ class WakeUpLightService : Service() {
             Intent(this, AlarmReceiver::class.java).apply { action = AlarmScheduler.ACTION_CANCEL_WAKEUP },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = lctx.getString(R.string.notif_wakeup_title, alarm.formattedTime())
+        val title = lctx.getString(R.string.notif_wakeup_title, lctx.clockDisplay().format(alarm))
         val text = lctx.getString(R.string.notif_wakeup_progress, alarm.wakeUpTargetBrightnessPct, currentPct)
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_alarm)

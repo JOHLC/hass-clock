@@ -10,7 +10,9 @@ import io.github.leerumax.hassclock.ha.MusicAssistantClient
 import io.github.leerumax.hassclock.ha.VoiceAnnouncer
 import io.github.leerumax.hassclock.model.*
 import io.github.leerumax.hassclock.spotify.SpotifyClient
+import io.github.leerumax.hassclock.util.ClockDisplay
 import io.github.leerumax.hassclock.widget.*
+import java.time.LocalTime
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -321,9 +323,51 @@ class HassClockTests {
     }
 
     @Test
+    fun clockPreferenceDefaultsToSystemAndSurvivesBackup() {
+        assertEquals(ClockFormat.SYSTEM, AppSettings.fromJson(JSONObject()).clockFormat)
+        assertEquals(ClockFormat.SYSTEM, AppSettings.fromJson(JSONObject().put("clockFormat", "future")).clockFormat)
+        for (format in ClockFormat.entries) {
+            val saved = AppSettings(clockFormat = format).toJson()
+            assertEquals(format, AppSettings.fromJson(saved).clockFormat)
+        }
+        for (system in listOf(true, false)) {
+            assertEquals(system, ClockFormat.SYSTEM.use24Hour(system))
+            assertTrue(ClockFormat.HOUR_24.use24Hour(system))
+            assertFalse(ClockFormat.HOUR_12.use24Hour(system))
+        }
+    }
+
+    @Test
+    fun clockFormatHandlesMidnightNoonAndSeconds() {
+        val twelve = ClockDisplay(false, Locale.US)
+        val twentyFour = ClockDisplay(true, Locale.US)
+        assertEquals("12:00 AM", twelve.format(0, 0))
+        assertEquals("12:00 PM", twelve.format(12, 0))
+        assertEquals("7:05 AM", twelve.format(7, 5))
+        assertEquals("11:59:08 PM", twelve.format(LocalTime.of(23, 59, 8), showSeconds = true))
+        assertEquals("00:00", twentyFour.format(0, 0))
+        assertEquals("23:59:08", twentyFour.format(LocalTime.of(23, 59, 8), showSeconds = true))
+        val alarm = Alarm(hour = 19, minute = 5)
+        assertEquals("7:05 PM", twelve.format(alarm))
+        assertEquals("19:05", alarm.formattedTime())
+    }
+
+    @Test
+    fun periodSelectorPreservesHourWithinHalfDay() {
+        val clock = ClockDisplay(false, Locale.US)
+        for (hour in 0..23) {
+            val displayHour = (hour % 12).takeUnless { it == 0 } ?: 12
+            assertEquals(displayHour.toString(), clock.hourText(hour))
+            assertEquals(hour, ClockDisplay.withPeriod(hour, hour >= 12))
+            assertEquals((hour + 12) % 24, ClockDisplay.withPeriod(hour, hour < 12))
+        }
+    }
+
+    @Test
     fun widgetAlarmLabelFormatsCorrectly() {
         val dt = ZonedDateTime.of(2026, 12, 4, 7, 0, 0, 0, zone).toInstant().toEpochMilli()
         val nl = AlarmScheduler.formatWidgetAlarmLabel(dt, Locale.forLanguageTag("nl-NL"), zone)
+        assertEquals("fri 7:00 AM", AlarmScheduler.formatWidgetAlarmLabel(dt, Locale.US, zone, is24Hour = false))
         assertTrue("Expected Dutch Friday label, got $nl", nl.endsWith("07:00"))
     }
 

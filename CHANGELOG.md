@@ -2,6 +2,11 @@
 
 All notable changes to HassClock are documented here.
 
+## [0.8.3-johlc.5] - 2026-12-27
+- Choose System, 12-hour or 24-hour under Settings > Clock & alarm > Time format. The default follows Android.
+- Use AM/PM in the alarm editor and see the selected format on the ringing screen, notifications, bedtime schedule, world clocks and widgets.
+- Preserve the preference in backups. Existing alarm times, repeat days and Home Assistant sync values stay unchanged.
+
 ## [0.8.3-johlc.4] - 2026-12-24
 - Add a 10-second fade option. The Spotify wake-up preset now reaches 100% alarm volume in 10 seconds with shuffle enabled. Existing saved settings are unchanged until edited.
 

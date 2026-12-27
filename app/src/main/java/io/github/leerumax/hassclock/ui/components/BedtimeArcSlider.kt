@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.leerumax.hassclock.R
 import io.github.leerumax.hassclock.ui.theme.HaBlue
+import io.github.leerumax.hassclock.ui.theme.LocalClockDisplay
 import io.github.leerumax.hassclock.ui.theme.SunriseAmber
 import kotlin.math.*
 
@@ -41,6 +42,7 @@ fun BedtimeArcSlider(
     onTimesChanged: (bedH: Int, bedM: Int, wakeH: Int, wakeM: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val clock = LocalClockDisplay.current
     val haptic = LocalHapticFeedback.current
     val currentBed by rememberUpdatedState(bedtimeHour * 60 + bedtimeMinute)
     val currentWake by rememberUpdatedState(wakeHour * 60 + wakeMinute)
@@ -173,10 +175,10 @@ fun BedtimeArcSlider(
             }
 
             // Hour markers cleanly inside ticks (never overlapping the tick lines!)
-            Text("0", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.TopCenter).padding(top = 52.dp))
-            Text("12", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp))
-            Text("18", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterStart).padding(start = 54.dp))
-            Text("6", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 56.dp))
+            Text(clock.dialLabel(0), fontSize = if (clock.is24Hour) 11.sp else 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.TopCenter).padding(top = 52.dp))
+            Text(clock.dialLabel(12), fontSize = if (clock.is24Hour) 11.sp else 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp))
+            Text(clock.dialLabel(18), fontSize = if (clock.is24Hour) 11.sp else 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterStart).padding(start = if (clock.is24Hour) 54.dp else 35.dp))
+            Text(clock.dialLabel(6), fontSize = if (clock.is24Hour) 11.sp else 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterEnd).padding(end = if (clock.is24Hour) 56.dp else 35.dp))
 
             // Center readouts with crisp vector icons (zero emojis)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -184,8 +186,8 @@ fun BedtimeArcSlider(
                     Icon(HaIcons.Bedtime, contentDescription = null, tint = HaBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "%02d:%02d".format(bedtimeHour, bedtimeMinute),
-                        fontSize = 24.sp,
+                        text = clock.format(bedtimeHour, bedtimeMinute),
+                        fontSize = if (clock.is24Hour) 24.sp else 18.sp,
                         fontWeight = FontWeight.Medium,
                         color = textColor,
                     )
@@ -195,8 +197,8 @@ fun BedtimeArcSlider(
                     Icon(HaIcons.Alarm, contentDescription = null, tint = SunriseAmber, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "%02d:%02d".format(wakeHour, wakeMinute),
-                        fontSize = 24.sp,
+                        text = clock.format(wakeHour, wakeMinute),
+                        fontSize = if (clock.is24Hour) 24.sp else 18.sp,
                         fontWeight = FontWeight.Medium,
                         color = SunriseAmber,
                     )

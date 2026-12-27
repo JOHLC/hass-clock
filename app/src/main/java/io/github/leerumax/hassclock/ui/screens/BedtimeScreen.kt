@@ -178,7 +178,7 @@ fun BedtimeScreen(
                 Column(modifier = Modifier.weight(1f).clickable { wakeAlarm?.let(onEditWakeAlarm) }) {
                     Text(stringResource(R.string.bedtime_wake_alarm), fontWeight = FontWeight.Medium)
                     Text(
-                        "%02d:%02d".format(cfg.wakeHour, cfg.wakeMinute),
+                        LocalClockDisplay.current.format(cfg.wakeHour, cfg.wakeMinute),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )

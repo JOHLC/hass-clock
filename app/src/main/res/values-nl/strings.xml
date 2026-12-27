@@ -348,6 +348,10 @@
     <string name="settings_clock_alarm_section">Klok &amp; wekker</string>
     <string name="settings_language">Taal</string>
     <string name="lang_system_default">Systeemtaal</string>
+    <string name="settings_time_format">Tijdnotatie</string>
+    <string name="time_format_system">Systeem</string>
+    <string name="time_format_12">12 uur</string>
+    <string name="time_format_24">24 uur</string>
     <string name="settings_show_seconds">Seconden tonen</string>
     <string name="settings_auto_silence">Automatisch stil na</string>
     <string name="settings_volume_buttons">Volumeknoppen</string>

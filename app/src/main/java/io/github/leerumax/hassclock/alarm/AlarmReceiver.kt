@@ -16,6 +16,7 @@ import io.github.leerumax.hassclock.model.Alarm
 import io.github.leerumax.hassclock.sleep.SleepModeController
 import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.util.NetworkWakeHelper
+import io.github.leerumax.hassclock.util.clockDisplay
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import java.util.concurrent.Executors
 
@@ -191,7 +192,7 @@ class AlarmReceiver : BroadcastReceiver() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = lctx.getString(R.string.notif_pre_alarm_title, alarm.formattedTime())
+        val title = lctx.getString(R.string.notif_pre_alarm_title, lctx.clockDisplay().format(alarm))
         val text = alarm.label.ifBlank {
             alarm.speakerDisplayName(lctx.getString(R.string.common_phone))
         }

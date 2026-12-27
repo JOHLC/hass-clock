@@ -29,6 +29,7 @@ import io.github.leerumax.hassclock.model.WorldCity
 import io.github.leerumax.hassclock.ui.components.HaCard
 import io.github.leerumax.hassclock.ui.components.HaIcons
 import io.github.leerumax.hassclock.ui.theme.HaBlue
+import io.github.leerumax.hassclock.ui.theme.LocalClockDisplay
 import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.widget.ClockWidgets
 import kotlinx.coroutines.delay
@@ -56,9 +57,8 @@ fun WorldClockScreen(
 
     val nextAlarm = remember(state.alarms, now.minute) { AlarmScheduler.findNextAlarm(state.alarms, now) }
     val locale = remember(ctx) { LocaleHelper.activeLocale(ctx) }
-    val timeFmt = remember(state.settings.showSecondsOnWorldClock, locale) {
-        DateTimeFormatter.ofPattern(if (state.settings.showSecondsOnWorldClock) "HH:mm:ss" else "HH:mm", locale)
-    }
+    val clock = LocalClockDisplay.current
+    val showSeconds = state.settings.showSecondsOnWorldClock
     val dateFmt = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM", locale) }
     val localZone = ZoneId.systemDefault()
     val localOffsetSec = now.offset.totalSeconds
@@ -91,8 +91,12 @@ fun WorldClockScreen(
                 HaCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = now.format(timeFmt),
-                            fontSize = if (state.settings.showSecondsOnWorldClock) 54.sp else 68.sp,
+                            text = clock.format(now.toLocalTime(), showSeconds),
+                            fontSize = when {
+                                clock.is24Hour -> if (showSeconds) 54.sp else 68.sp
+                                showSeconds -> 38.sp
+                                else -> 50.sp
+                            },
                             fontWeight = FontWeight.Light,
                             letterSpacing = 1.sp,
                         )
@@ -111,7 +115,7 @@ fun WorldClockScreen(
                                     Icon(HaIcons.Alarm, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = AlarmScheduler.formatWidgetAlarmLabel(nextAlarm.triggerMillis, locale),
+                                        text = AlarmScheduler.formatWidgetAlarmLabel(nextAlarm.triggerMillis, locale, is24Hour = clock.is24Hour),
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -176,8 +180,8 @@ fun WorldClockScreen(
                                 )
                             }
                             Text(
-                                text = "%02d:%02d".format(cityTime.hour, cityTime.minute),
-                                fontSize = 32.sp,
+                                text = clock.format(cityTime.toLocalTime()),
+                                fontSize = if (clock.is24Hour) 32.sp else 24.sp,
                                 fontWeight = FontWeight.Light,
                             )
                             Spacer(Modifier.width(4.dp))
@@ -323,7 +327,7 @@ private fun AddCityDialog(
                                 Text(city.country, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (t != null) {
-                                Text("%02d:%02d".format(t.hour, t.minute), style = MaterialTheme.typography.titleMedium)
+                                Text(LocalClockDisplay.current.format(t.toLocalTime()), style = MaterialTheme.typography.titleMedium)
                             }
                         }
                     }

@@ -348,6 +348,10 @@
     <string name="settings_clock_alarm_section">Uhr &amp; Wecker</string>
     <string name="settings_language">Sprache</string>
     <string name="lang_system_default">Systemstandard</string>
+    <string name="settings_time_format">Zeitformat</string>
+    <string name="time_format_system">System</string>
+    <string name="time_format_12">12 Std.</string>
+    <string name="time_format_24">24 Std.</string>
     <string name="settings_show_seconds">Sekunden anzeigen</string>
     <string name="settings_auto_silence">Automatisch stumm nach</string>
     <string name="settings_volume_buttons">Lautstärketasten</string>

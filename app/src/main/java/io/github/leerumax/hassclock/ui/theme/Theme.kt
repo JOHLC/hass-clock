@@ -5,7 +5,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import io.github.leerumax.hassclock.data.ClockStore
+import io.github.leerumax.hassclock.ui.components.rememberResumeTick
+import io.github.leerumax.hassclock.util.ClockDisplay
+import io.github.leerumax.hassclock.util.clockDisplay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 // Authentic Home Assistant Companion / Lovelace Dark & Light palette
 val HaBlue = Color(0xFF03A9F4)
@@ -80,13 +92,24 @@ private val HaLightScheme = lightColorScheme(
     onErrorContainer = Color(0xFFB71C1C),
 )
 
+val LocalClockDisplay = staticCompositionLocalOf<ClockDisplay> { error("Missing HassClockTheme") }
+
 @Composable
 fun HassClockTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) HaDarkScheme else HaLightScheme,
-        content = content,
-    )
+    val context = LocalContext.current
+    val store = remember(context) { ClockStore.get(context) }
+    val preference by remember(store) {
+        store.state.map { it.settings.clockFormat }.distinctUntilChanged()
+    }.collectAsState(initial = store.current.settings.clockFormat)
+    val resumeTick = rememberResumeTick()
+    val display = remember(context, preference, resumeTick) { context.clockDisplay(preference) }
+    CompositionLocalProvider(LocalClockDisplay provides display) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) HaDarkScheme else HaLightScheme,
+            content = content,
+        )
+    }
 }

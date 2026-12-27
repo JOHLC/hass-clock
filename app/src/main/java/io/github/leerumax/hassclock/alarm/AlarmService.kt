@@ -38,6 +38,7 @@ import io.github.leerumax.hassclock.spotify.AlarmRemote
 import io.github.leerumax.hassclock.spotify.SpotifyClient
 import io.github.leerumax.hassclock.util.LocaleHelper
 import io.github.leerumax.hassclock.util.NetworkWakeHelper
+import io.github.leerumax.hassclock.util.clockDisplay
 import java.util.concurrent.Executors
 
 class AlarmService : Service() {
@@ -1045,8 +1046,9 @@ class AlarmService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val title = alarm.label.ifBlank { alarm.formattedTime() }
-        val subtitle = "${alarm.formattedTime()} • $activeSpeakerInfo"
+        val time = clockDisplay().format(alarm)
+        val title = alarm.label.ifBlank { time }
+        val subtitle = "$time • $activeSpeakerInfo"
 
         val b = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_alarm)

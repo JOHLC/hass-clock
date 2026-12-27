@@ -40,6 +40,7 @@ import io.github.leerumax.hassclock.ha.VoiceAnnouncer
 import io.github.leerumax.hassclock.model.AppCapabilities
 import io.github.leerumax.hassclock.model.AwayFallbackMode
 import io.github.leerumax.hassclock.model.ButtonPressAction
+import io.github.leerumax.hassclock.model.ClockFormat
 import io.github.leerumax.hassclock.model.SpotifyConfig
 import io.github.leerumax.hassclock.model.VoiceAnnounceMode
 import io.github.leerumax.hassclock.sleep.SleepModeController
@@ -48,6 +49,7 @@ import io.github.leerumax.hassclock.spotify.SpotifyClient
 import io.github.leerumax.hassclock.ui.components.*
 import io.github.leerumax.hassclock.ui.theme.*
 import io.github.leerumax.hassclock.util.LocaleHelper
+import io.github.leerumax.hassclock.widget.ClockWidgets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -808,6 +810,27 @@ fun SettingsDialog(
                         onClick = { showLanguagePicker = true },
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline)
+                    Text(
+                        stringResource(R.string.settings_time_format),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    HaSegmentedRow(
+                        options = listOf(
+                            SegmentOption(ClockFormat.SYSTEM, stringResource(R.string.time_format_system)),
+                            SegmentOption(ClockFormat.HOUR_12, stringResource(R.string.time_format_12)),
+                            SegmentOption(ClockFormat.HOUR_24, stringResource(R.string.time_format_24)),
+                        ),
+                        selected = state.settings.clockFormat,
+                        onSelect = { format ->
+                            if (format != state.settings.clockFormat) {
+                                store.updateSettings { it.copy(clockFormat = format) }
+                                ClockWidgets.updateAll(ctx)
+                            }
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
                     HaSwitchRow(
                         title = stringResource(R.string.settings_show_seconds),
                         checked = state.settings.showSecondsOnWorldClock,

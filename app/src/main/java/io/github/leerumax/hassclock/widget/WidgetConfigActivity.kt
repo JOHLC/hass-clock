@@ -25,6 +25,7 @@ import io.github.leerumax.hassclock.model.WorldCity
 import io.github.leerumax.hassclock.ui.components.*
 import io.github.leerumax.hassclock.ui.theme.HaBlue
 import io.github.leerumax.hassclock.ui.theme.HassClockTheme
+import io.github.leerumax.hassclock.ui.theme.LocalClockDisplay
 import io.github.leerumax.hassclock.util.LocaleHelper
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -165,7 +166,7 @@ private fun WidgetConfigScreen(
                     state.alarms.forEach { alarm ->
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         RadioOptionRow(
-                            title = "${alarm.formattedTime()}  ${alarm.label.ifBlank { stringResource(R.string.alarm_single) }}",
+                            title = "${LocalClockDisplay.current.format(alarm)}  ${alarm.label.ifBlank { stringResource(R.string.alarm_single) }}",
                             subtitle = WidgetFormatters.formatRepeatDaysStrip(ctx, alarm.repeatDays),
                             selected = cfg.alarmId == alarm.id,
                             onClick = { cfg = cfg.copy(alarmId = alarm.id) },
@@ -325,7 +326,7 @@ private fun WidgetCityPickerDialog(
                                 Text(city.country, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (t != null) {
-                                Text("%02d:%02d".format(t.hour, t.minute), style = MaterialTheme.typography.titleMedium)
+                                Text(LocalClockDisplay.current.format(t.toLocalTime()), style = MaterialTheme.typography.titleMedium)
                             }
                         }
                     }

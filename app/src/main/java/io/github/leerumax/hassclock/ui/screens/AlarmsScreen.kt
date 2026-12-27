@@ -195,6 +195,7 @@ private fun AlarmCard(
     onRestoreSkip: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val clock = LocalClockDisplay.current
     val isSkipped = alarm.enabled && alarm.skipUntilEpochMs > nowMs
     val borderColor = when {
         isSkipped -> SunriseAmber.copy(alpha = 0.65f)
@@ -245,8 +246,8 @@ private fun AlarmCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = alarm.formattedTime(),
-                    fontSize = 44.sp,
+                    text = clock.format(alarm),
+                    fontSize = if (clock.is24Hour) 44.sp else 36.sp,
                     fontWeight = FontWeight.Light,
                     color = timeColor,
                     modifier = Modifier.weight(1f),

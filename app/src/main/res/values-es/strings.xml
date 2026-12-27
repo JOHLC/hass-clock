@@ -355,6 +355,10 @@
     <string name="settings_clock_alarm_section">Reloj y alarma</string>
     <string name="settings_language">Idioma</string>
     <string name="lang_system_default">Predeterminado del sistema</string>
+    <string name="settings_time_format">Formato de hora</string>
+    <string name="time_format_system">Sistema</string>
+    <string name="time_format_12">12 horas</string>
+    <string name="time_format_24">24 horas</string>
     <string name="settings_show_seconds">Mostrar segundos</string>
     <string name="settings_auto_silence">Silenciar automáticamente tras</string>
     <string name="settings_volume_buttons">Botones de volumen</string>
